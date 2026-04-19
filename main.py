@@ -1,7 +1,8 @@
 from sklearn.datasets import load_iris, load_wine
 from sklearn.model_selection import train_test_split
+from sklearn.neighbors import KNeighborsClassifier
 from sklearn.preprocessing import StandardScaler
-from sklearn.metrics import accuracy_score
+from sklearn.metrics import accuracy_score, confusion_matrix, ConfusionMatrixDisplay
 from sklearn.svm import SVC
 from sklearn.neural_network import MLPClassifier
 from matplotlib import pyplot as plt
@@ -43,7 +44,6 @@ def load_data(dataset_name, train_size=0.8, scale=True):
 
 def eval_model(model, X_train, y_train, X_test, y_test):
     model.fit(X_train, y_train)
-
     y_pred_train = model.predict(X_train)
     y_pred_test = model.predict(X_test)
 
@@ -55,7 +55,7 @@ def eval_model(model, X_train, y_train, X_test, y_test):
     return train_acc, test_acc
 
 #To do stron 2-7
-def eval_params(ModelClass, param_name, param_values, X_train, X_test, y_train, y_test):
+def eval_params(ModelClass, base_params, param_name, param_values, X_train, X_test, y_train, y_test):
     train_accuracy_list = []
     test_accuracy_list = []
 
@@ -67,7 +67,9 @@ def eval_params(ModelClass, param_name, param_values, X_train, X_test, y_train, 
     }
 
     for i, val in enumerate(param_values):
-        model = ModelClass(**{param_name: val})
+        current_params = base_params.copy()
+        current_params.update({param_name: val})
+        model = ModelClass(**current_params)
 
         train_acc, test_acc = eval_model(model, X_train, y_train, X_test, y_test)
 
@@ -83,7 +85,8 @@ def eval_params(ModelClass, param_name, param_values, X_train, X_test, y_train, 
         if test_acc > best_test_acc:
             best_test_acc = test_acc
             models['best'] = model
-    return train_accuracy_list, test_accuracy_list, models
+            best_val = val
+    return train_accuracy_list, test_accuracy_list, models, best_val
 
 def plt_decision_boundary(model, X_train, X_test, y_train, y_test, title, ax):
     cmap_light = ListedColormap(['#FFAAAA', '#AAFFAA', '#AAAAFF'])
@@ -128,10 +131,31 @@ def get_best_train_model(ModelClass, base_params, param_name, param_values, X_tr
 
     return best_acc, best_model, best_param_val
 
+def plt_confusion_matrix(model, X_test, y_test, title, ax):
+    y_pred = model.predict(X_test)
+    cm = confusion_matrix(y_test, y_pred)
+
+    disp = ConfusionMatrixDisplay(confusion_matrix=cm)
+    disp.plot(ax=ax, cmap='Blues', colorbar=False)
+    ax.set_title(title)
+
+def plt_accuracy_curve(param_values, train_acc, test_acc, param_name, ax, log_scale=False):
+    ax.plot(param_values, train_acc, marker='o', linestyle='-', color='blue', label='Train Accuracy')
+    ax.plot(param_values, test_acc, marker='s', linestyle='--', color='orange', label='Test Accuracy')
+
+    if log_scale:
+        ax.set_xscale('log')
+
+    ax.set_xlabel(param_name)
+    ax.set_ylabel("Accuracy")
+    ax.legend()
+    ax.grid(True, linestyle=':', alpha=0.7)
+
 def page_1():
     datasets = ['2_1', '2_2', '2_3']
     c_val = [0.01, 0.1, 1, 10, 100]
-    neuron_val = [(5,), (10,), (50,), (100,)]
+    neuron_val = [(5,), (10,), (30,), (50,)]
+
 
     fig, axes = plt.subplots(nrows=3, ncols=4, figsize=(20, 15))
 
@@ -181,8 +205,72 @@ def page_1():
     plt.tight_layout()
     plt.show()
 
-def page_2_7():
-    print("Bruh")
-    #dla stron 2 do 7 zrobic z eval_params wyniki
+def page_2_7(page_name, ModelClass, base_params, param_name, param_values, train_size, log_scale=False):
+    datasets = ['2_2', '2_3']
 
-page_1()
+    fig = plt.figure(figsize=(15, 20))
+
+    row_subfigs = fig.subfigures(nrows=2, ncols=1)
+
+    for i, ds in enumerate(datasets):
+        row_subfig = row_subfigs[i]
+        row_subfig.suptitle(f"{page_name}, dataset {ds}, Model: {ModelClass.__name__}")
+
+        inner_rows = row_subfig.subfigures(nrows=2, ncols=1)
+
+
+        X_train, X_test, y_train, y_test = load_data(ds, train_size=train_size, scale=True)
+
+        train_acc, test_acc, models, best_val = eval_params(
+            ModelClass, base_params, param_name, param_values, X_train, X_test, y_train, y_test)
+
+        ax_curve = inner_rows[0].subplots(1, 1)
+
+        plt_accuracy_curve(param_values, train_acc, test_acc, param_name, ax_curve, log_scale=log_scale)
+
+        axes = inner_rows[1].subplots(2, 3)
+
+        plot_info = [
+            ('low', 0, str(param_values[0])),
+            ('best', 1, str(best_val)),
+            ('high', 2, str(param_values[-1]))
+        ]
+
+        for key, col, val in plot_info:
+            model = models[key]
+
+            if val.startswith('(') and val.endswith(')'):
+                clean_val = val.strip('(),')
+            else:
+                clean_val = val
+
+            title = f"{key.capitalize()} {param_name} = {clean_val}"
+
+            plt_decision_boundary(model, X_train, X_test, y_train, y_test, title, axes[0, col])
+            plt_confusion_matrix(model, X_test, y_test, title, axes[1, col])
+
+    plt.show()
+
+
+#page_1()
+
+knn_params = [1, 3, 5, 7, 9, 11, 15, 21]
+svm_c_values = [0.001, 0.01, 0.1, 1, 10, 100, 1000]
+mlp_neurons = [(2,), (5,), (10,), (20,), (30,), (50,)]
+
+base_svm = {'kernel': 'rbf'}
+base_mlp = {
+    'activation': 'relu',
+    'max_iter': 100000,
+    'tol': 0,
+    'n_iter_no_change': 100000,
+    'solver': 'sgd',
+    'random_state': 42
+}
+
+#Generowanie wykresów dla stron od 2 do 7 wygląda tak
+#page_2_7('Dowolna nazwa strony', ModelKlasyfikatora, parametry_bazowe, 'nazwa_parametru_zmieniajacego_sie'
+# , wartosci tego parametru, podzial_zbioru)
+#Strona 2
+page_2_7('Strona 2', KNeighborsClassifier, {}, 'n_neighbors', knn_params, 0.8)
+
