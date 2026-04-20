@@ -255,16 +255,25 @@ def page_2_7(page_name, ModelClass, base_params, param_name, param_values, train
     datasets = ['2_2', '2_3']
     plt.close('all')
 
-    fig = plt.figure(figsize=(15, 20))
+    fig = plt.figure(figsize=(15, 25))
+    gs = fig.add_gridspec(6, 3)
 
-    row_subfigs = fig.subfigures(nrows=2, ncols=1)
+    ds_layouts = [
+        {
+            'acc': fig.add_subplot(gs[0, :]),
+            'db': [fig.add_subplot(gs[1, 0]), fig.add_subplot(gs[1, 1]), fig.add_subplot(gs[1, 2])],
+            'cm': [fig.add_subplot(gs[2, 0]), fig.add_subplot(gs[2, 1]), fig.add_subplot(gs[2, 2])]
+        },
+        {
+            'acc': fig.add_subplot(gs[3, :]),
+            'db': [fig.add_subplot(gs[4, 0]), fig.add_subplot(gs[4, 1]), fig.add_subplot(gs[4, 2])],
+            'cm': [fig.add_subplot(gs[5, 0]), fig.add_subplot(gs[5, 1]), fig.add_subplot(gs[5, 2])]
+        }
+    ]
 
     for i, ds in enumerate(datasets):
-        row_subfig = row_subfigs[i]
-        row_subfig.suptitle(f"{page_name}, dataset {ds}, Model: {ModelClass.__name__}")
-
-        inner_rows = row_subfig.subfigures(nrows=2, ncols=1)
-
+        layout = ds_layouts[i]
+        
         X_train, X_test, y_train, y_test = load_data(ds, train_size=train_size, scale=True)
 
         c_file = f"saved_models/page2_7_{ModelClass.__name__}_{ds}_ts{train_size}_{param_name}.joblib"
@@ -272,11 +281,10 @@ def page_2_7(page_name, ModelClass, base_params, param_name, param_values, train
         train_acc, test_acc, models, best_val = eval_params(
             ModelClass, base_params, param_name, param_values, X_train, X_test, y_train, y_test, cache_file=c_file)
 
-        ax_curve = inner_rows[0].subplots(1, 1)
+        ax_curve = layout['acc']
 
         plt_accuracy_curve(param_values, train_acc, test_acc, param_name, ax_curve, log_scale=log_scale)
-
-        axes = inner_rows[1].subplots(2, 3)
+        ax_curve.set_title(f"Dataset {ds} | {ModelClass.__name__} ({page_name}) - Dokładność", fontsize=14)
 
         plot_info = [
             ('low', 0, str(param_values[0])),
@@ -294,12 +302,15 @@ def page_2_7(page_name, ModelClass, base_params, param_name, param_values, train
 
             title = f"{key.capitalize()} {param_name} = {clean_val}"
 
-            plt_decision_boundary(model, X_train, X_test, y_train, y_test, title, axes[0, col])
-            plt_confusion_matrix(model, X_test, y_test, title, axes[1, col])
+            plt_decision_boundary(model, X_train, X_test, y_train, y_test, title, layout['db'][col])
+            plt_confusion_matrix(model, X_test, y_test, title, layout['cm'][col])
+
+    plt.suptitle(f"{page_name} - {ModelClass.__name__}", fontsize=18, y=0.99)
+    plt.tight_layout()
 
     plt.show()
 
-def page_8(train_sizes=[0.8, 0.2], optimal_neurons=[(30,), (30,)]):
+def page_8(train_sizes=[0.8, 0.2], optimal_neurons=[(15,), (5,)]):
     warnings.filterwarnings('ignore', category=ConvergenceWarning)
     dataset_name = '2_3'
     
@@ -549,5 +560,6 @@ base_mlp = {
 # Strona 7 MLP RELU
 # page_2_7('Strona 7', MLPClassifier, base_mlp, 'hidden_layer_sizes', mlp_neurons, 0.2)
 
-# page_8(train_sizes=[0.8, 0.2], optimal_neurons=[(30,), (30,)])
+page_8(train_sizes=[0.8, 0.2], optimal_neurons=[(15,), (5,)])
+
 # page_10()
