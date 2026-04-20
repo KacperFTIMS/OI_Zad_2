@@ -9,6 +9,11 @@ from matplotlib import pyplot as plt
 from matplotlib.colors import ListedColormap
 import pandas as pd
 import numpy as np
+import joblib
+import os
+import copy
+import warnings
+from sklearn.exceptions import ConvergenceWarning
 
 
 def load_data(dataset_name, train_size=0.8, scale=True):
@@ -31,7 +36,7 @@ def load_data(dataset_name, train_size=0.8, scale=True):
         print('Error')
 
     X_train, X_test, y_train, y_test = train_test_split(
-        X, y, train_size=train_size, random_state=42
+        X, y, train_size=train_size, test_size=0.2, random_state=42
     )
 
     if scale:
@@ -54,8 +59,14 @@ def eval_model(model, X_train, y_train, X_test, y_test):
     print('Test Accuracy: ', test_acc)
     return train_acc, test_acc
 
-#To do stron 2-7
-def eval_params(ModelClass, base_params, param_name, param_values, X_train, X_test, y_train, y_test):
+
+# To do stron 2-7
+def eval_params(ModelClass, base_params, param_name, param_values, X_train, X_test, y_train, y_test, cache_file=None):
+    if cache_file and os.path.exists(cache_file):
+        print(f"Wczytywanie zapisanych modeli z: {cache_file}")
+        cached_data = joblib.load(cache_file)
+        return cached_data['train_accuracy_list'], cached_data['test_accuracy_list'], cached_data['models']
+
     train_accuracy_list = []
     test_accuracy_list = []
 
@@ -86,7 +97,18 @@ def eval_params(ModelClass, base_params, param_name, param_values, X_train, X_te
             best_test_acc = test_acc
             models['best'] = model
             best_val = val
+
+    if cache_file:
+        os.makedirs(os.path.dirname(cache_file), exist_ok=True)
+        print(f"Zapisywanie modeli do: {cache_file}")
+        joblib.dump({
+            'train_accuracy_list': train_accuracy_list,
+            'test_accuracy_list': test_accuracy_list,
+            'models': models
+        }, cache_file)
+
     return train_accuracy_list, test_accuracy_list, models, best_val
+
 
 def plt_decision_boundary(model, X_train, X_test, y_train, y_test, title, ax):
     cmap_light = ListedColormap(['#FFAAAA', '#AAFFAA', '#AAAAFF'])
@@ -111,7 +133,21 @@ def plt_decision_boundary(model, X_train, X_test, y_train, y_test, title, ax):
 
     ax.set_title(title)
 
-def get_best_train_model(ModelClass, base_params, param_name, param_values, X_train, X_test, y_train, y_test):
+
+def plot_confusion_matrix(model, X, y, title, ax=None):
+    disp = ConfusionMatrixDisplay.from_estimator(model, X, y, ax=ax, cmap='Blues')
+    disp.ax_.set_title(title)
+    if ax is None:
+        plt.show()
+
+
+def get_best_train_model(ModelClass, base_params, param_name, param_values, X_train, X_test, y_train, y_test,
+                         cache_file=None):
+    if cache_file and os.path.exists(cache_file):
+        print(f"Wczytywanie zapisanego modelu z: {cache_file}")
+        cached_data = joblib.load(cache_file)
+        return cached_data['best_acc'], cached_data['best_model'], cached_data['best_param_val']
+
     best_acc = -1
     best_model = None
     best_param_val = None
@@ -129,7 +165,17 @@ def get_best_train_model(ModelClass, base_params, param_name, param_values, X_tr
             best_model = model
             best_param_val = val
 
+    if cache_file and best_model is not None:
+        os.makedirs(os.path.dirname(cache_file), exist_ok=True)
+        print(f"Zapisywanie modelu do: {cache_file}")
+        joblib.dump({
+            'best_acc': best_acc,
+            'best_model': best_model,
+            'best_param_val': best_param_val
+        }, cache_file)
+
     return best_acc, best_model, best_param_val
+
 
 def plt_confusion_matrix(model, X_test, y_test, title, ax):
     y_pred = model.predict(X_test)
@@ -138,6 +184,7 @@ def plt_confusion_matrix(model, X_test, y_test, title, ax):
     disp = ConfusionMatrixDisplay(confusion_matrix=cm)
     disp.plot(ax=ax, cmap='Blues', colorbar=False)
     ax.set_title(title)
+
 
 def plt_accuracy_curve(param_values, train_acc, test_acc, param_name, ax, log_scale=False):
     ax.plot(param_values, train_acc, marker='o', linestyle='-', color='blue', label='Train Accuracy')
@@ -151,26 +198,28 @@ def plt_accuracy_curve(param_values, train_acc, test_acc, param_name, ax, log_sc
     ax.legend()
     ax.grid(True, linestyle=':', alpha=0.7)
 
+
 def page_1():
     datasets = ['2_1', '2_2', '2_3']
     c_val = [0.01, 0.1, 1, 10, 100]
     neuron_val = [(5,), (10,), (30,), (50,)]
-
 
     fig, axes = plt.subplots(nrows=3, ncols=4, figsize=(20, 15))
 
     for i, ds in enumerate(datasets):
         X_train, X_test, y_train, y_test = load_data(ds, train_size=0.8, scale=True)
 
-        #SVM z kernelem linear
+        # SVM z kernelem linear
         svm_lin = {'kernel': 'linear'}
-        acc_lin, model_lin, val = get_best_train_model(SVC, svm_lin, "C", c_val, X_train, X_test, y_train, y_test)
+        acc_lin, model_lin, val = get_best_train_model(SVC, svm_lin, "C", c_val, X_train, X_test, y_train, y_test,
+                                                       cache_file=f"saved_models/svm_linear_{ds}.joblib")
         title = f"SVM linear, acc: {acc_lin:.2f}, c val: {val}"
         plt_decision_boundary(model_lin, X_train, X_test, y_train, y_test, title, axes[i, 0])
 
         # SVM z kernelem rbf
         svm_rbf = {'kernel': 'rbf'}
-        acc_rbf, model_rbf, val = get_best_train_model(SVC, svm_rbf, "C", c_val, X_train, X_test, y_train, y_test)
+        acc_rbf, model_rbf, val = get_best_train_model(SVC, svm_rbf, "C", c_val, X_train, X_test, y_train, y_test,
+                                                       cache_file=f"saved_models/svm_rbf_{ds}.joblib")
         title = f"SVM rbf, Train acc: {acc_rbf:.2f}, c val: {val}"
         plt_decision_boundary(model_rbf, X_train, X_test, y_train, y_test, title, axes[i, 1])
 
@@ -184,7 +233,8 @@ def page_1():
             'random_state': 42
         }
         acc_identity, model_identity, val = get_best_train_model(MLPClassifier, mlp_identity, "hidden_layer_sizes"
-                                                            , neuron_val, X_train, X_test, y_train, y_test)
+                                                                 , neuron_val, X_train, X_test, y_train, y_test,
+                                                                 cache_file=f"saved_models/mlp_identity_{ds}.joblib")
         title = f"MLP identity, Train acc: {acc_identity:.2f}, neurons: {val[0]}"
         plt_decision_boundary(model_identity, X_train, X_test, y_train, y_test, title, axes[i, 2])
 
@@ -198,12 +248,14 @@ def page_1():
             'random_state': 42
         }
         acc_relu, model_relu, val = get_best_train_model(MLPClassifier, mlp_relu, "hidden_layer_sizes"
-                                                    , neuron_val, X_train, X_test, y_train, y_test)
+                                                         , neuron_val, X_train, X_test, y_train, y_test,
+                                                         cache_file=f"saved_models/mlp_relu_{ds}.joblib")
         title = f"MLP relu, Train acc: {acc_relu:.2f}, neurons: {val[0]}"
         plt_decision_boundary(model_relu, X_train, X_test, y_train, y_test, title, axes[i, 3])
 
     plt.tight_layout()
     plt.show()
+
 
 def page_2_7(page_name, ModelClass, base_params, param_name, param_values, train_size, log_scale=False):
     datasets = ['2_2', '2_3']
@@ -217,7 +269,6 @@ def page_2_7(page_name, ModelClass, base_params, param_name, param_values, train
         row_subfig.suptitle(f"{page_name}, dataset {ds}, Model: {ModelClass.__name__}")
 
         inner_rows = row_subfig.subfigures(nrows=2, ncols=1)
-
 
         X_train, X_test, y_train, y_test = load_data(ds, train_size=train_size, scale=True)
 
@@ -252,7 +303,7 @@ def page_2_7(page_name, ModelClass, base_params, param_name, param_values, train
     plt.show()
 
 
-#page_1()
+# page_1()
 
 knn_params = [1, 3, 5, 7, 9, 11, 15, 21]
 svm_c_values = [0.001, 0.01, 0.1, 1, 10, 100, 1000]
@@ -268,9 +319,209 @@ base_mlp = {
     'random_state': 42
 }
 
-#Generowanie wykresów dla stron od 2 do 7 wygląda tak
-#page_2_7('Dowolna nazwa strony', ModelKlasyfikatora, parametry_bazowe, 'nazwa_parametru_zmieniajacego_sie'
+# Generowanie wykresów dla stron od 2 do 7 wygląda tak
+# page_2_7('Dowolna nazwa strony', ModelKlasyfikatora, parametry_bazowe, 'nazwa_parametru_zmieniajacego_sie'
 # , wartosci tego parametru, podzial_zbioru)
-#Strona 2
-page_2_7('Strona 2', KNeighborsClassifier, {}, 'n_neighbors', knn_params, 0.8)
+# Strona 2
+# page_2_7('Strona 2', KNeighborsClassifier, {}, 'n_neighbors', knn_params, 0.8)
 
+def page_8(train_sizes=[0.8, 0.2], optimal_neurons=[(30,), (30,)]):
+    warnings.filterwarnings('ignore', category=ConvergenceWarning)
+    dataset_name = '2_3'
+    
+    for train_size, hidden_layer_sizes in zip(train_sizes, optimal_neurons):
+        print(f"\n--- Eksperyment 4: Zbiór {dataset_name}, train_size: {train_size}, neurony: {hidden_layer_sizes} ---")
+        X_train, X_test, y_train, y_test = load_data(dataset_name, train_size=train_size, scale=True)
+        
+        cache_file = f"saved_models/mlp_page8_{dataset_name}_{train_size}_{hidden_layer_sizes[0]}.joblib"
+        if os.path.exists(cache_file):
+            print(f"Wczytywanie zapisanych wyników z: {cache_file}")
+            data = joblib.load(cache_file)
+            train_acc_list = data['train_acc_list']
+            test_acc_list = data['test_acc_list']
+            best_epoch = data['best_epoch']
+            best_test_acc = data['best_test_acc']
+            model_epoch_1 = data['model_epoch_1']
+            model_epoch_best = data['model_epoch_best']
+            model_epoch_last = data['model_epoch_last']
+            results = data['results']
+        else:
+            # 1. Analiza procesu uczenia epoka po epoce
+            model = MLPClassifier(hidden_layer_sizes=hidden_layer_sizes, activation='relu', solver='sgd', random_state=42)
+            
+            train_acc_list = []
+            test_acc_list = []
+            classes = np.unique(y_train)
+            
+            model_epoch_1 = None
+            model_epoch_best = None
+            model_epoch_last = None
+            best_test_acc = -1
+            best_epoch = -1
+            
+            max_epochs = 100
+            patience = 50
+            no_improvement_count = 0
+            
+            for epoch in range(1, max_epochs + 1):
+                model.partial_fit(X_train, y_train, classes=classes)
+                
+                tr_acc = accuracy_score(y_train, model.predict(X_train))
+                te_acc = accuracy_score(y_test, model.predict(X_test))
+                
+                train_acc_list.append(tr_acc)
+                test_acc_list.append(te_acc)
+                
+                if epoch == 1:
+                    model_epoch_1 = copy.deepcopy(model)
+                    
+                if te_acc > best_test_acc:
+                    best_test_acc = te_acc
+                    best_epoch = epoch
+                    model_epoch_best = copy.deepcopy(model)
+                    no_improvement_count = 0
+                else:
+                    no_improvement_count += 1
+                    
+                if epoch == max_epochs or no_improvement_count > patience:
+                    model_epoch_last = copy.deepcopy(model)
+                    break
+                    
+            # 10 razy z różnymi wagami
+            results = []
+            for i in range(10):
+                m = MLPClassifier(hidden_layer_sizes=hidden_layer_sizes, activation='relu', solver='sgd', random_state=i)
+                m_train_acc = []
+                m_test_acc = []
+                loc_best_test_acc = -1
+                loc_best_train_acc_at_best_test = -1
+                loc_best_epoch = -1
+                loc_no_improv = 0
+                
+                for epoch in range(1, max_epochs + 1):
+                    m.partial_fit(X_train, y_train, classes=classes)
+                    t_tr = accuracy_score(y_train, m.predict(X_train))
+                    t_te = accuracy_score(y_test, m.predict(X_test))
+                    m_train_acc.append(t_tr)
+                    m_test_acc.append(t_te)
+                    
+                    if t_te > loc_best_test_acc:
+                        loc_best_test_acc = t_te
+                        loc_best_train_acc_at_best_test = t_tr
+                        loc_best_epoch = epoch
+                        loc_no_improv = 0
+                    else:
+                        loc_no_improv += 1
+                        
+                    if epoch == max_epochs or loc_no_improv > patience:
+                        break
+                        
+                results.append({
+                    'Próba': i+1,
+                    'Acc Train (Epoka 1)': f"{m_train_acc[0]:.3f}",
+                    'Acc Test (Epoka 1)': f"{m_test_acc[0]:.3f}",
+                    'Acc Train (Najlepsza)': f"{loc_best_train_acc_at_best_test:.3f}",
+                    'Acc Test (Najlepsza)': f"{loc_best_test_acc:.3f}",
+                    'Info Najlepsza': loc_best_epoch,
+                    'Acc Train (Ostatnia)': f"{m_train_acc[-1]:.3f}",
+                    'Acc Test (Ostatnia)': f"{m_test_acc[-1]:.3f}"
+                })
+
+            os.makedirs(os.path.dirname(cache_file), exist_ok=True)
+            print(f"Zapisywanie modeli do: {cache_file}")
+            joblib.dump({
+                'train_acc_list': train_acc_list,
+                'test_acc_list': test_acc_list,
+                'best_epoch': best_epoch,
+                'best_test_acc': best_test_acc,
+                'model_epoch_1': model_epoch_1,
+                'model_epoch_best': model_epoch_best,
+                'model_epoch_last': model_epoch_last,
+                'results': results
+            }, cache_file)
+
+        # Wykres zmian accuracy
+        fig, ax = plt.subplots(figsize=(10, 6))
+        ax.plot(range(1, len(train_acc_list) + 1), train_acc_list, label='Train Accuracy', color='blue')
+        ax.plot(range(1, len(test_acc_list) + 1), test_acc_list, label='Test Accuracy', color='orange')
+        ax.axvline(x=best_epoch, color='red', linestyle='--', label=f'Best Epoch ({best_epoch})')
+        ax.set_title(f'Accuracy na zbiorze {dataset_name} w kolejnych epokach (train_size={train_size})')
+        ax.set_xlabel('Epoka')
+        ax.set_ylabel('Accuracy')
+        ax.legend()
+        ax.grid(True, linestyle=':', alpha=0.7)
+        plt.show()
+
+        # Wizualizacja przebiegu granic decyzyjnych
+        fig, axes = plt.subplots(nrows=1, ncols=3, figsize=(18, 5))
+        plt_decision_boundary(model_epoch_1, X_train, X_test, y_train, y_test, f"Epoka 1 (Test Acc: {test_acc_list[0]:.3f})", axes[0])
+        plt_decision_boundary(model_epoch_best, X_train, X_test, y_train, y_test, f"Najlepsza Epoka {best_epoch} (Test Acc: {best_test_acc:.3f})", axes[1])
+        plt_decision_boundary(model_epoch_last, X_train, X_test, y_train, y_test, f"Ostatnia Epoka {len(train_acc_list)} (Test Acc: {test_acc_list[-1]:.3f})", axes[2])
+        plt.suptitle(f"Granice Decyzyjne na Przestrzeni Epok (train_size: {train_size})")
+        plt.tight_layout()
+        plt.show()
+
+        # 10 razy z różnymi wagami tabela
+        print(f"\nTabela dla 10 uruchomień z różnymi wagami początkowymi (train_size: {train_size}):")
+        df = pd.DataFrame(results)
+        print(df.to_string(index=False))
+
+def page_10():
+    print("\n--- Strona 10: Rzeczywiste zbiory danych ---")
+    datasets = ['iris', 'wine']
+    
+    for ds_name in datasets:
+        print(f"\nZbiór: {ds_name.upper()}")
+        X_train, X_test, y_train, y_test = load_data(ds_name, train_size=0.8, scale=True)
+        
+        models = {
+            'KNN (k=5)': KNeighborsClassifier(n_neighbors=5),
+            'SVM (RBF, C=1)': SVC(kernel='rbf', C=1.0),
+            'MLP (Relu)': MLPClassifier(hidden_layer_sizes=(30,), activation='relu', max_iter=2000, random_state=42)
+        }
+        
+        results = []
+        cache_file = f"saved_models/page10_{ds_name}.joblib"
+        
+        if os.path.exists(cache_file):
+            print(f"Wczytywanie zapisanych danych dla zbioru {ds_name} z: {cache_file}")
+            cached_data = joblib.load(cache_file)
+            models = cached_data['models']
+            results = cached_data['results']
+        else:
+            for i, (model_name, model) in enumerate(models.items()):
+                model.fit(X_train, y_train)
+                
+                y_pred_train = model.predict(X_train)
+                y_pred_test = model.predict(X_test)
+                
+                tr_acc = accuracy_score(y_train, y_pred_train)
+                te_acc = accuracy_score(y_test, y_pred_test)
+                
+                results.append({
+                    'Zbiór': ds_name,
+                    'Model': model_name,
+                    'Train Acc': f"{tr_acc:.3f}",
+                    'Test Acc': f"{te_acc:.3f}"
+                })
+            
+            os.makedirs(os.path.dirname(cache_file), exist_ok=True)
+            print(f"Zapisywanie modeli do: {cache_file}")
+            joblib.dump({'models': models, 'results': results}, cache_file)
+            
+        fig, axes = plt.subplots(1, 3, figsize=(15, 4))
+        fig.suptitle(f"Macierze Omyłek dla zbioru {ds_name.upper()}")
+        for i, (model_name, model) in enumerate(models.items()):
+            plt_confusion_matrix(model, X_test, y_test, f"{model_name}", axes[i])
+            
+        plt.tight_layout()
+        plt.show()
+        
+        df_results = pd.DataFrame(results)
+        print(f"\nWyniki dla zbioru {ds_name.upper()} (Accuracy):")
+        print(df_results.to_string(index=False))
+
+
+# Do odkomentowania po weryfikacji:
+page_8(train_sizes=[0.8, 0.2], optimal_neurons=[(30,), (30,)])
+# page_10()
