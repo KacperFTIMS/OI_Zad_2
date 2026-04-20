@@ -267,8 +267,10 @@ def page_2_7(page_name, ModelClass, base_params, param_name, param_values, train
 
         X_train, X_test, y_train, y_test = load_data(ds, train_size=train_size, scale=True)
 
+        c_file = f"saved_models/page2_7_{ModelClass.__name__}_{ds}_ts{train_size}_{param_name}.joblib"
+        os.makedirs(os.path.dirname(c_file), exist_ok=True)
         train_acc, test_acc, models, best_val = eval_params(
-            ModelClass, base_params, param_name, param_values, X_train, X_test, y_train, y_test)
+            ModelClass, base_params, param_name, param_values, X_train, X_test, y_train, y_test, cache_file=c_file)
 
         ax_curve = inner_rows[0].subplots(1, 1)
 
@@ -301,11 +303,22 @@ def page_8(train_sizes=[0.8, 0.2], optimal_neurons=[(30,), (30,)]):
     warnings.filterwarnings('ignore', category=ConvergenceWarning)
     dataset_name = '2_3'
     
-    for train_size, hidden_layer_sizes in zip(train_sizes, optimal_neurons):
+    fig = plt.figure(figsize=(15, 21.2)) # Proporcje zbliżone do formatu A4
+    gs = fig.add_gridspec(4, 3)
+    
+    acc_axes = [fig.add_subplot(gs[0, :]), fig.add_subplot(gs[2, :])]
+    db_axes = [
+        [fig.add_subplot(gs[1, 0]), fig.add_subplot(gs[1, 1]), fig.add_subplot(gs[1, 2])],
+        [fig.add_subplot(gs[3, 0]), fig.add_subplot(gs[3, 1]), fig.add_subplot(gs[3, 2])]
+    ]
+    
+    for row_idx, (train_size, hidden_layer_sizes) in enumerate(zip(train_sizes, optimal_neurons)):
+        if row_idx >= 2: break # Ograniczenie layoutu na sztywno do dwoch konfiguracji
+        
         print(f"\n--- Eksperyment 4: Zbiór {dataset_name}, train_size: {train_size}, neurony: {hidden_layer_sizes} ---")
         X_train, X_test, y_train, y_test = load_data(dataset_name, train_size=train_size, scale=True)
         
-        cache_file = f"saved_models/mlp_page8_{dataset_name}_{train_size}_{hidden_layer_sizes[0]}.joblib"
+        cache_file = f"saved_models/mlp_page8_{dataset_name}_{train_size}_{hidden_layer_sizes[0]}_100000.joblib"
         if os.path.exists(cache_file):
             print(f"Wczytywanie zapisanych wyników z: {cache_file}")
             data = joblib.load(cache_file)
@@ -331,8 +344,8 @@ def page_8(train_sizes=[0.8, 0.2], optimal_neurons=[(30,), (30,)]):
             best_test_acc = -1
             best_epoch = -1
             
-            max_epochs = 100
-            patience = 50
+            max_epochs = 100000
+            patience = 1000000
             no_improvement_count = 0
             
             for epoch in range(1, max_epochs + 1):
@@ -385,7 +398,8 @@ def page_8(train_sizes=[0.8, 0.2], optimal_neurons=[(30,), (30,)]):
                     else:
                         loc_no_improv += 1
                         
-                    if epoch == max_epochs or loc_no_improv > patience:
+                    # if epoch == max_epochs or loc_no_improv > patience:
+                    if epoch == max_epochs:
                         break
                         
                 results.append({
@@ -413,30 +427,30 @@ def page_8(train_sizes=[0.8, 0.2], optimal_neurons=[(30,), (30,)]):
             }, cache_file)
 
         # Wykres zmian accuracy
-        fig, ax = plt.subplots(figsize=(10, 6))
-        ax.plot(range(1, len(train_acc_list) + 1), train_acc_list, label='Train Accuracy', color='blue')
-        ax.plot(range(1, len(test_acc_list) + 1), test_acc_list, label='Test Accuracy', color='orange')
-        ax.axvline(x=best_epoch, color='red', linestyle='--', label=f'Best Epoch ({best_epoch})')
-        ax.set_title(f'Accuracy na zbiorze {dataset_name} w kolejnych epokach (train_size={train_size})')
-        ax.set_xlabel('Epoka')
-        ax.set_ylabel('Accuracy')
-        ax.legend()
-        ax.grid(True, linestyle=':', alpha=0.7)
-        plt.show()
+        ax_curve = acc_axes[row_idx]
+        ax_curve.plot(range(1, len(train_acc_list) + 1), train_acc_list, label='Train Accuracy', color='blue')
+        ax_curve.plot(range(1, len(test_acc_list) + 1), test_acc_list, label='Test Accuracy', color='orange')
+        ax_curve.axvline(x=best_epoch, color='red', linestyle='--', label=f'Best Epoch ({best_epoch})')
+        ax_curve.set_title(f'Accuracy (train_size={train_size})')
+        ax_curve.set_xlabel('Epoka')
+        ax_curve.set_ylabel('Accuracy')
+        ax_curve.legend()
+        ax_curve.grid(True, linestyle=':', alpha=0.7)
 
         # Wizualizacja przebiegu granic decyzyjnych
-        fig, axes = plt.subplots(nrows=1, ncols=3, figsize=(18, 5))
-        plt_decision_boundary(model_epoch_1, X_train, X_test, y_train, y_test, f"Epoka 1 (Test Acc: {test_acc_list[0]:.3f})", axes[0])
-        plt_decision_boundary(model_epoch_best, X_train, X_test, y_train, y_test, f"Najlepsza Epoka {best_epoch} (Test Acc: {best_test_acc:.3f})", axes[1])
-        plt_decision_boundary(model_epoch_last, X_train, X_test, y_train, y_test, f"Ostatnia Epoka {len(train_acc_list)} (Test Acc: {test_acc_list[-1]:.3f})", axes[2])
-        plt.suptitle(f"Granice Decyzyjne na Przestrzeni Epok (train_size: {train_size})")
-        plt.tight_layout()
-        plt.show()
+        plt_decision_boundary(model_epoch_1, X_train, X_test, y_train, y_test, f"Epoka 1 (Test Acc: {test_acc_list[0]:.3f})", db_axes[row_idx][0])
+        plt_decision_boundary(model_epoch_best, X_train, X_test, y_train, y_test, f"Najlepsza {best_epoch} (Test Acc: {best_test_acc:.3f})", db_axes[row_idx][1])
+        plt_decision_boundary(model_epoch_last, X_train, X_test, y_train, y_test, f"Ostatnia {len(train_acc_list)} (Test Acc: {test_acc_list[-1]:.3f})", db_axes[row_idx][2])
 
         # 10 razy z różnymi wagami tabela
         print(f"\nTabela dla 10 uruchomień z różnymi wagami początkowymi (train_size: {train_size}):")
         df = pd.DataFrame(results)
         print(df.to_string(index=False))
+
+    plt.suptitle(f"Eksperyment 4: Granice decyzyjne i proces uczenia MLP", fontsize=16, y=0.99)
+    # plt.tight_layout(rect=[0, 0, 1, 0.99])
+    plt.tight_layout()
+    plt.show()
 
 def page_10():
     print("\n--- Strona 10: Rzeczywiste zbiory danych ---")
@@ -448,8 +462,8 @@ def page_10():
         
         models = {
             'KNN (k=5)': KNeighborsClassifier(n_neighbors=5),
-            'SVM (RBF, C=1)': SVC(kernel='rbf', C=1.0),
-            'MLP (Relu)': MLPClassifier(hidden_layer_sizes=(30,), activation='relu', max_iter=2000, random_state=42)
+            'SVM (RBF, C=10)': SVC(kernel='rbf', C=10.0),
+            'MLP (Relu)': MLPClassifier(hidden_layer_sizes=(15,), activation='relu', max_iter=2000, random_state=42)
         }
         
         results = []
@@ -484,7 +498,7 @@ def page_10():
         fig, axes = plt.subplots(1, 3, figsize=(15, 4))
         fig.suptitle(f"Macierze Omyłek dla zbioru {ds_name.upper()}")
         for i, (model_name, model) in enumerate(models.items()):
-            plt_confusion_matrix(model, X_test, y_test, f"{model_name}", axes[i])
+            plt_confusion_matrix(model, X_test, y_test, f"{model_name}, Test Acc: {results[i]['Test Acc']}", axes[i])
             
         plt.tight_layout()
         plt.show()
@@ -499,7 +513,8 @@ def page_10():
 
 knn_params = [1, 3, 5, 7, 9, 11, 15, 21]
 svm_c_values = [0.001, 0.01, 0.1, 1, 10, 100, 1000]
-mlp_neurons = [(2,), (5,), (10,), (20,), (30,), (50,)]
+# mlp_neurons = [(2,), (5,), (10,), (20,), (30,), (50,)]
+mlp_neurons = [(5,), (10,), (15,), (20,), (25,), (30,), (35,), (40,), (45,), (50,), (55,), (60,), (65,), (70,), (75,), (80,)]
 
 base_svm = {'kernel': 'rbf'}
 base_mlp = {
@@ -522,17 +537,17 @@ base_mlp = {
 #page_2_7('Strona 3', SVC, base_svm, 'C', svm_c_values, 0.8, log_scale=True)
 
 # Strona 4 MLP RELU
-#page_2_7('Strona 4', MLPClassifier, base_mlp, 'hidden_layer_sizes', mlp_neurons, 0.8)
+# page_2_7('Strona 4', MLPClassifier, base_mlp, 'hidden_layer_sizes', mlp_neurons, 0.8)
 
 # Train Set na 20%
 # Strona 5 KNN
 #page_2_7('Strona 5', KNeighborsClassifier, {}, 'n_neighbors', knn_params, 0.2)
 
 # Strona 6 SVC RBF
-#page_2_7('Strona 6', SVC, base_svm, 'C', svm_c_values, 0.2, log_scale=True)
+# page_2_7('Strona 6', SVC, base_svm, 'C', svm_c_values, 0.2, log_scale=True)
 
 # Strona 7 MLP RELU
-#page_2_7('Strona 7', MLPClassifier, base_mlp, 'hidden_layer_sizes', mlp_neurons, 0.2)
+# page_2_7('Strona 7', MLPClassifier, base_mlp, 'hidden_layer_sizes', mlp_neurons, 0.2)
 
-#page_8(train_sizes=[0.8, 0.2], optimal_neurons=[(30,), (30,)])
+# page_8(train_sizes=[0.8, 0.2], optimal_neurons=[(30,), (30,)])
 # page_10()
