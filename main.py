@@ -65,8 +65,7 @@ def eval_params(ModelClass, base_params, param_name, param_values, X_train, X_te
     if cache_file and os.path.exists(cache_file):
         print(f"Wczytywanie zapisanych modeli z: {cache_file}")
         cached_data = joblib.load(cache_file)
-        return cached_data['train_accuracy_list'], cached_data['test_accuracy_list'], cached_data['models']
-
+        return cached_data['train_accuracy_list'], cached_data['test_accuracy_list'], cached_data['models'], cached_data.get('best_val')
     train_accuracy_list = []
     test_accuracy_list = []
 
@@ -76,6 +75,7 @@ def eval_params(ModelClass, base_params, param_name, param_values, X_train, X_te
         'high': None,
         'best': None
     }
+    best_val = None
 
     for i, val in enumerate(param_values):
         current_params = base_params.copy()
@@ -104,7 +104,8 @@ def eval_params(ModelClass, base_params, param_name, param_values, X_train, X_te
         joblib.dump({
             'train_accuracy_list': train_accuracy_list,
             'test_accuracy_list': test_accuracy_list,
-            'models': models
+            'models': models,
+            'best_val': best_val
         }, cache_file)
 
     return train_accuracy_list, test_accuracy_list, models, best_val
@@ -132,13 +133,6 @@ def plt_decision_boundary(model, X_train, X_test, y_train, y_test, title, ax):
                edgecolor='k', marker='x', s=60, label='Test')
 
     ax.set_title(title)
-
-
-def plot_confusion_matrix(model, X, y, title, ax=None):
-    disp = ConfusionMatrixDisplay.from_estimator(model, X, y, ax=ax, cmap='Blues')
-    disp.ax_.set_title(title)
-    if ax is None:
-        plt.show()
 
 
 def get_best_train_model(ModelClass, base_params, param_name, param_values, X_train, X_test, y_train, y_test,
@@ -259,6 +253,7 @@ def page_1():
 
 def page_2_7(page_name, ModelClass, base_params, param_name, param_values, train_size, log_scale=False):
     datasets = ['2_2', '2_3']
+    plt.close('all')
 
     fig = plt.figure(figsize=(15, 20))
 
@@ -301,29 +296,6 @@ def page_2_7(page_name, ModelClass, base_params, param_name, param_values, train
             plt_confusion_matrix(model, X_test, y_test, title, axes[1, col])
 
     plt.show()
-
-
-# page_1()
-
-knn_params = [1, 3, 5, 7, 9, 11, 15, 21]
-svm_c_values = [0.001, 0.01, 0.1, 1, 10, 100, 1000]
-mlp_neurons = [(2,), (5,), (10,), (20,), (30,), (50,)]
-
-base_svm = {'kernel': 'rbf'}
-base_mlp = {
-    'activation': 'relu',
-    'max_iter': 100000,
-    'tol': 0,
-    'n_iter_no_change': 100000,
-    'solver': 'sgd',
-    'random_state': 42
-}
-
-# Generowanie wykresów dla stron od 2 do 7 wygląda tak
-# page_2_7('Dowolna nazwa strony', ModelKlasyfikatora, parametry_bazowe, 'nazwa_parametru_zmieniajacego_sie'
-# , wartosci tego parametru, podzial_zbioru)
-# Strona 2
-# page_2_7('Strona 2', KNeighborsClassifier, {}, 'n_neighbors', knn_params, 0.8)
 
 def page_8(train_sizes=[0.8, 0.2], optimal_neurons=[(30,), (30,)]):
     warnings.filterwarnings('ignore', category=ConvergenceWarning)
@@ -522,6 +494,45 @@ def page_10():
         print(df_results.to_string(index=False))
 
 
-# Do odkomentowania po weryfikacji:
-page_8(train_sizes=[0.8, 0.2], optimal_neurons=[(30,), (30,)])
+
+#page_1()
+
+knn_params = [1, 3, 5, 7, 9, 11, 15, 21]
+svm_c_values = [0.001, 0.01, 0.1, 1, 10, 100, 1000]
+mlp_neurons = [(2,), (5,), (10,), (20,), (30,), (50,)]
+
+base_svm = {'kernel': 'rbf'}
+base_mlp = {
+    'activation': 'relu',
+    'max_iter': 100000,
+    'tol': 0,
+    'n_iter_no_change': 100000,
+    'solver': 'sgd',
+    'random_state': 42
+}
+
+# Generowanie wykresów dla stron od 2 do 7 wygląda tak
+# page_2_7('Dowolna nazwa strony', ModelKlasyfikatora, parametry_bazowe, 'nazwa_parametru_zmieniajacego_sie'
+# , wartosci tego parametru, podzial_zbioru)
+
+# Strona 2 KNN
+#page_2_7('Strona 2', KNeighborsClassifier, {}, 'n_neighbors', knn_params, 0.8)
+
+# Strona 3 SVC RBF
+#page_2_7('Strona 3', SVC, base_svm, 'C', svm_c_values, 0.8, log_scale=True)
+
+# Strona 4 MLP RELU
+#page_2_7('Strona 4', MLPClassifier, base_mlp, 'hidden_layer_sizes', mlp_neurons, 0.8)
+
+# Train Set na 20%
+# Strona 5 KNN
+#page_2_7('Strona 5', KNeighborsClassifier, {}, 'n_neighbors', knn_params, 0.2)
+
+# Strona 6 SVC RBF
+#page_2_7('Strona 6', SVC, base_svm, 'C', svm_c_values, 0.2, log_scale=True)
+
+# Strona 7 MLP RELU
+#page_2_7('Strona 7', MLPClassifier, base_mlp, 'hidden_layer_sizes', mlp_neurons, 0.2)
+
+#page_8(train_sizes=[0.8, 0.2], optimal_neurons=[(30,), (30,)])
 # page_10()
